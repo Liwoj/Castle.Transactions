@@ -1,5 +1,3 @@
-## Contributing
-Information on contributing to this project can be found in the [Castle Project Contributing Guide](https://github.com/castleproject/Home/blob/master/CONTRIBUTING.md) located in our Home repository.
+# Support and contributions
 
-
-
+This fork is maintained solely for FSTV. We do not accept external issues, feature requests or pull requests. See the [README](README.md) for the upstream projects.

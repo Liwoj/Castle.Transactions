@@ -8,7 +8,7 @@
     <AssemblyOriginatorKeyFileName>CastleKey.snk</AssemblyOriginatorKeyFileName>
 
     <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/mahara/Castle.Transactions</RepositoryUrl>
+    <RepositoryUrl>https://github.com/Liwoj/Castle.Transactions</RepositoryUrl>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -18,7 +18,7 @@
     <Copyright>Copyright (c) 2004-$(CurrentYear) Castle Project - https://www.castleproject.org/</Copyright>
 
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/mahara/Castle.Transactions</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/Liwoj/Castle.Transactions</PackageProjectUrl>
     <PackageIcon>castle_services_transactions-logo.png</PackageIcon>
   </PropertyGroup>
 
