@@ -25,9 +25,9 @@ namespace Castle.Services.Transaction
     [Serializable]
     public class RollbackResourceException : TransactionException
     {
-        private readonly List<Pair<IResource, Exception>> _failedResources = [];
+        private readonly List<Tuple<IResource, Exception>> _failedResources = [];
 
-        public RollbackResourceException(string message, IEnumerable<Pair<IResource, Exception>> failedResources) :
+        public RollbackResourceException(string message, IEnumerable<Tuple<IResource, Exception>> failedResources) :
             base(message, null)
         {
             _failedResources.AddRange(failedResources);
@@ -39,13 +39,13 @@ namespace Castle.Services.Transaction
         {
         }
 
-        public RollbackResourceException(SerializationInfo info, StreamingContext context, IEnumerable<Pair<IResource, Exception>> failedResources) :
+        public RollbackResourceException(SerializationInfo info, StreamingContext context, IEnumerable<Tuple<IResource, Exception>> failedResources) :
             base(info, context)
         {
             _failedResources.AddRange(failedResources);
         }
 #endif
 
-        public IList<Pair<IResource, Exception>> FailedResources => _failedResources;
+        public IList<Tuple<IResource, Exception>> FailedResources => _failedResources;
     }
 }

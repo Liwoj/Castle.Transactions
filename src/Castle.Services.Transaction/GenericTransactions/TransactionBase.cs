@@ -211,7 +211,7 @@ namespace Castle.Services.Transaction
             Status = TransactionStatus.RolledBack;
             _canCommit = false;
 
-            var failures = new List<Pair<IResource, Exception>>();
+            var failures = new List<Tuple<IResource, Exception>>();
 
             Exception? toThrow = null;
 

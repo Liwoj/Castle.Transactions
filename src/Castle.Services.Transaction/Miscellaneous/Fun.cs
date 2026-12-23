@@ -173,9 +173,9 @@ namespace Castle.Services.Transaction
             }
         }
 
-        public static Pair<T, T2> And<T, T2>(this T first, T2 second)
+        public static Tuple<T, T2> And<T, T2>(this T first, T2 second)
         {
-            return new Pair<T, T2>(first, second);
+            return new Tuple<T, T2>(first, second);
         }
     }
 
