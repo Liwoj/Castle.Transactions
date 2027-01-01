@@ -30,7 +30,13 @@ namespace Castle.Services.Transaction
                  parent.IsolationLevel)
         {
             _parent = parent;
+            RootTransaction = parent is ChildTransaction child ? child.RootTransaction : parent;
         }
+
+        /// <summary>
+        /// The transaction that owns resources enlisted by this child and completes them.
+        /// </summary>
+        public ITransaction RootTransaction { get; }
 
         public override bool IsAmbient
         {

@@ -36,7 +36,7 @@ namespace Castle.Services.Transaction
 
                 if (activity == null)
                 {
-                    activity = new Activity();
+                    activity = new Activity(flowAsync: true);
                     _data.Value = activity;
                 }
 

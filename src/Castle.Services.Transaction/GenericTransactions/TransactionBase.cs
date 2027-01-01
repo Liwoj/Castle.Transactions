@@ -350,7 +350,7 @@ namespace Castle.Services.Transaction
 
         public void CreateAmbientTransaction()
         {
-            _ambientTransaction = new TransactionScope();
+            _ambientTransaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
 
             Logger.DebugFormat($"Created a '{nameof(TransactionScope)}' (Ambient Transaction) for '{Name}'.");
         }

@@ -32,7 +32,7 @@ namespace Castle.Facilities.AutoTx
     /// <summary>
     /// Intercepts call for transactional components, coordinating the transaction creation,
     /// commit/rollback accordingly to the method execution.
-    /// Rollback is invoked if an exception is threw.
+    /// A returned Task delays completion until the operation succeeds, faults or is canceled.
     /// </summary>
     [Transient]
     public class TransactionInterceptor : IInterceptor, IOnBehalfAware
@@ -96,86 +96,146 @@ namespace Castle.Facilities.AutoTx
                 return;
             }
 
-            var attribute = _metaInfo.GetTransactionAttributeFor(methodInfo);
-            var manager = _kernel.Resolve<ITransactionManager>();
-            var transaction = manager.CreateTransaction(attribute.Mode,
-                                                        attribute.IsolationLevel,
-                                                        attribute.IsDistributed,
-                                                        attribute.IsReadOnly);
+            var returnType = invocation.GetConcreteMethod().ReturnType;
+            if (returnType == typeof(Task))
+            {
+                invocation.ReturnValue = InterceptAsync<Task>(invocation, methodInfo).Unwrap();
+            }
+            else if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>))
+            {
+                invocation.ReturnValue = AsyncMethod.MakeGenericMethod(returnType.GetGenericArguments())
+                                                    .Invoke(this, new object[] { invocation, methodInfo });
+            }
+            else
+            {
+                InterceptSync(invocation, methodInfo);
+            }
+        }
 
+        private static readonly MethodInfo AsyncMethod = typeof(TransactionInterceptor)
+            .GetMethod(nameof(InterceptGenericAsync), BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        private void InterceptSync(IInvocation invocation, MethodInfo method)
+        {
+            var manager = _kernel.Resolve<ITransactionManager>();
+            var transaction = CreateTransaction(manager, method);
             if (transaction == null)
             {
                 invocation.Proceed();
                 return;
             }
 
-            transaction.Begin();
-
-            var rolledback = false;
-
             try
             {
-                if (_metaInfo.ShouldInject(methodInfo))
+                transaction.Begin();
+                try
                 {
-                    var parameters = methodInfo.GetParameters();
-
-                    for (var i = 0; i < parameters.Length; i++)
-                    {
-                        if (parameters[i].ParameterType == typeof(ITransaction))
-                        {
-                            invocation.SetArgumentValue(i, transaction);
-                        }
-                    }
+                    Proceed(invocation, method, transaction);
+                }
+                catch
+                {
+                    // A failure in the target must also veto a Required parent's commit.
+                    // Completion failures are handled separately by Complete.
+                    transaction.Rollback();
+                    throw;
                 }
 
-                invocation.Proceed();
+                Complete(transaction);
+            }
+            finally
+            {
+                manager.Dispose(transaction);
+            }
+        }
 
-                if (transaction.IsRollbackOnlySet)
+        private Task<T> InterceptGenericAsync<T>(IInvocation invocation, MethodInfo method) =>
+            InterceptAsync<Task<T>>(invocation, method).Unwrap();
+
+        // Start inside an async method so the caller regains its own execution context
+        // when the target suspends. Unwrap forwards the original task only after cleanup.
+        private async Task<TTask> InterceptAsync<TTask>(IInvocation invocation, MethodInfo method)
+            where TTask : Task
+        {
+            var manager = _kernel.Resolve<ITransactionManager>();
+            var transaction = CreateTransaction(manager, method);
+            try
+            {
+                transaction?.Begin();
+                TTask? task = null;
+                try
+                {
+                    Proceed(invocation, method, transaction);
+                    task = (TTask) invocation.ReturnValue;
+                    await task.ConfigureAwait(false);
+                }
+                catch
+                {
+                    transaction?.Rollback();
+                    if (task == null) throw; // The target failed before returning a task.
+
+                    // Rethrowing from await would lose additional faults and convert
+                    // a faulted OperationCanceledException into a canceled task.
+                    return task;
+                }
+
+                if (transaction != null) Complete(transaction);
+                return task;
+            }
+            finally
+            {
+                if (transaction != null) manager.Dispose(transaction);
+            }
+        }
+
+        private ITransaction? CreateTransaction(ITransactionManager manager, MethodInfo method)
+        {
+            var attribute = _metaInfo!.GetTransactionAttributeFor(method);
+            return manager.CreateTransaction(attribute.Mode, attribute.IsolationLevel,
+                                             attribute.IsDistributed, attribute.IsReadOnly);
+        }
+
+        private void Proceed(IInvocation invocation, MethodInfo method, ITransaction? transaction)
+        {
+            if (transaction != null && _metaInfo!.ShouldInject(method))
+            {
+                var parameters = method.GetParameters();
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    if (parameters[i].ParameterType == typeof(ITransaction))
+                    {
+                        invocation.SetArgumentValue(i, transaction);
+                    }
+                }
+            }
+
+            invocation.Proceed();
+        }
+
+        private void Complete(ITransaction transaction)
+        {
+            var rollback = transaction.IsRollbackOnlySet;
+            try
+            {
+                if (rollback)
                 {
                     Logger.DebugFormat("Rolling back transaction '{0}'.", transaction.Name);
-
-                    rolledback = true;
                     transaction.Rollback();
                 }
                 else
                 {
                     Logger.DebugFormat("Committing transaction '{0}'.", transaction.Name);
-
                     transaction.Commit();
                 }
             }
             catch (TransactionException ex)
             {
-                // Whoops.
-                // Special case; let's throw without attempt to rollback anything.
-
-                if (Logger.IsFatalEnabled)
-                {
-                    Logger.Fatal("Fatal error during transaction processing.", ex);
-                }
-
+                Logger.Fatal("Fatal error during transaction processing.", ex);
                 throw;
             }
-            catch (Exception)
+            catch when (!rollback)
             {
-                if (!rolledback)
-                {
-                    if (Logger.IsDebugEnabled)
-                    {
-                        Logger.DebugFormat("Rolling back transaction '{0}' due to exception on method '{2}.{1}'.",
-                                           transaction.Name,
-                                           methodInfo.Name,
-                                           methodInfo.DeclaringType!.Name);
-                    }
-
-                    transaction.Rollback();
-                }
-
+                transaction.Rollback();
                 throw;
-            }
-            finally
-            {
-                manager.Dispose(transaction);
             }
         }
     }
